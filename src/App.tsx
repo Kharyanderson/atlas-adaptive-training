@@ -9,7 +9,7 @@ type Section = 'Dashboard' | 'Training' | 'Exercises' | 'Progress' | 'Nutrition'
 
 type WorkoutSet = { weight: string; reps: string }
 type WorkoutExercise = { name: string; sets: WorkoutSet[]; targetReps: string; priority: boolean }
-type SavedSession = { id: number; name: string; date: string; duration: number; exercises: WorkoutExercise[] }
+type SavedSession = { id: number; name: string; date: string; completedAt?: string; duration: number; exercises: WorkoutExercise[] }
 type TrainingProfile = {
   name: string
   goal: string
@@ -188,6 +188,14 @@ function createWorkoutExercises(day: TrainingDay, profile: TrainingProfile): Wor
   })
 }
 
+function loggedSessionDate(session: SavedSession, year: number): Date | null {
+  const completedAt = session.completedAt ? new Date(session.completedAt) : null
+  if (completedAt && !Number.isNaN(completedAt.getTime())) return completedAt
+  if (typeof session.id === 'number' && Number.isFinite(session.id) && session.id > 0) return new Date(session.id)
+  const fallback = new Date(`${session.date} ${year}`)
+  return Number.isNaN(fallback.getTime()) ? null : fallback
+}
+
 const navItems: { name: Section; icon: typeof LayoutDashboard }[] = [
   { name: 'Dashboard', icon: LayoutDashboard },
   { name: 'Training', icon: Dumbbell },
@@ -277,10 +285,13 @@ function App() {
   }
 
   const saveSession = () => {
+    if (!workout.some((exercise) => exercise.sets.some((set) => Number(set.reps) > 0))) return
+    const completedAt = new Date().toISOString()
     setSessions((current) => [{
-      id: Date.now(),
+      id: Date.parse(completedAt),
       name: activeWorkout?.name ?? 'Training session',
-      date: new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }),
+      date: new Date(completedAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }),
+      completedAt,
       duration: 58,
       exercises: workout,
     }, ...current])
@@ -312,15 +323,24 @@ Please assess my recent progress, identify likely bottlenecks, and propose only 
     `${exercise.name} ${exercise.group} ${exercise.equipment}`.toLowerCase().includes(query.toLowerCase()),
   )
 
-  const recentSessions = sessions.filter((session) => {
-    const sessionDate = new Date(session.date + ' ' + today.getFullYear())
-    return !Number.isNaN(sessionDate.getTime()) && today.getTime() - sessionDate.getTime() <= 7 * 24 * 60 * 60 * 1000
-  }).length
+  const weekStart = new Date(today.getFullYear(), today.getMonth(), today.getDate() - ((today.getDay() + 6) % 7))
+  const weekEnd = new Date(weekStart.getFullYear(), weekStart.getMonth(), weekStart.getDate() + 7)
+  const weeklySessions = sessions.filter((session) => {
+    const date = loggedSessionDate(session, today.getFullYear())
+    const hasLoggedReps = session.exercises.some((exercise) => exercise.sets.some((set) => Number(set.reps) > 0))
+    return date !== null && date >= weekStart && date < weekEnd && hasLoggedReps
+  })
+  const recentSessions = weeklySessions.length
+  const loggedDays = new Set(weeklySessions.map((session) => (loggedSessionDate(session, today.getFullYear())!.getDay() + 6) % 7))
 
-  const weeklyVolume = sessions
+  const weeklyVolume = weeklySessions
     .flatMap((session) => session.exercises)
     .flatMap((exercise) => exercise.sets)
-    .reduce((total, set) => total + (Number(set.weight) || 0) * (Number(set.reps) || 0), 0)
+    .reduce((total, set) => {
+      const weight = Number(set.weight)
+      const reps = Number(set.reps)
+      return weight > 0 && reps > 0 ? total + weight * reps : total
+    }, 0)
 
   return (
     <div className={dark ? 'app dark' : 'app'}>
@@ -395,7 +415,7 @@ Please assess my recent progress, identify likely bottlenecks, and propose only 
                 <div className="panel-heading"><div><span className="section-kicker">THIS WEEK</span><h3>Sessions</h3></div><strong>{recentSessions} / {profile.setupComplete ? profile.days : '—'}</strong></div>
                 <div className="week-row">
                   {['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((day, index) => (
-                    <div key={`${day}-${index}`}><span>{day}</span><i className={index < recentSessions ? 'done' : ''}>{index < recentSessions ? '✓' : ''}</i></div>
+                    <div key={`${day}-${index}`}><span>{day}</span><i className={loggedDays.has(index) ? 'done' : ''}>{loggedDays.has(index) ? '✓' : ''}</i></div>
                   ))}
                 </div>
               </article>
@@ -527,7 +547,7 @@ Please assess my recent progress, identify likely bottlenecks, and propose only 
               <section className="workout">
                 <div className="workout-header">
                   <div><span className="section-kicker">{activeWorkout?.focus.toUpperCase()}</span><h2>{activeWorkout?.name ?? 'Working session'}</h2></div>
-                  <button className="secondary" onClick={saveSession} disabled={!workout.length}>Finish session</button>
+                  <button className="secondary" onClick={saveSession} disabled={!workout.some((exercise) => exercise.sets.some((set) => Number(set.reps) > 0))}>Finish session</button>
                 </div>
                 {workout.map((exercise, exerciseIndex) => (
                   <article className="exercise-row" key={exercise.name}>
