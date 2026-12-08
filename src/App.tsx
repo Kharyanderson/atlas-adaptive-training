@@ -10,13 +10,18 @@ type Section = 'Dashboard' | 'Training' | 'Exercises' | 'Progress' | 'Nutrition'
 type WorkoutSet = { weight: string; reps: string }
 type WorkoutExercise = { name: string; sets: WorkoutSet[] }
 type SavedSession = { id: number; name: string; date: string; duration: number; exercises: WorkoutExercise[] }
-
-const workouts: Record<string, string[]> = {
-  'Chest & Triceps': ['Incline dumbbell press', 'Flat machine press', 'Cable fly', 'Triceps pushdown', 'Overhead extension'],
-  'Legs & Calves': ['Trap bar deadlift', 'Leg press', 'Leg curl', 'Standing calf raise', 'Seated calf raise'],
-  'Back & Shoulders': ['Lat pulldown', 'Seated cable row', 'Shoulder press', 'Lateral raise', 'Rear delt fly'],
-  'Arms & Conditioning': ['Incline dumbbell press', 'Dips', 'Dumbbell curl', 'Hammer curl', 'Close-grip press'],
+type TrainingProfile = {
+  name: string
+  goal: string
+  goalTarget: string
+  experience: string
+  days: number
+  duration: number
+  equipment: string
+  limitations: string
+  setupComplete: boolean
 }
+type TrainingDay = { name: string; exercises: string[] }
 
 const exerciseLibrary = [
   { name: 'Barbell back squat', group: 'Legs', equipment: 'Barbell', pattern: 'Squat' },
@@ -27,7 +32,58 @@ const exerciseLibrary = [
   { name: 'Lateral raise', group: 'Shoulders', equipment: 'Dumbbells', pattern: 'Isolation' },
   { name: 'Triceps pushdown', group: 'Triceps', equipment: 'Cable', pattern: 'Isolation' },
   { name: 'Walking lunge', group: 'Legs', equipment: 'Dumbbells', pattern: 'Lunge' },
+  { name: 'Push-up', group: 'Chest', equipment: 'Bodyweight', pattern: 'Push' },
+  { name: 'Glute bridge', group: 'Glutes', equipment: 'Bodyweight', pattern: 'Hinge' },
+  { name: 'Reverse lunge', group: 'Legs', equipment: 'Bodyweight', pattern: 'Lunge' },
+  { name: 'Bird dog', group: 'Core', equipment: 'Bodyweight', pattern: 'Core' },
 ]
+
+const initialProfile: TrainingProfile = {
+  name: 'New Member',
+  goal: '',
+  goalTarget: '',
+  experience: '',
+  days: 0,
+  duration: 0,
+  equipment: '',
+  limitations: '',
+  setupComplete: false,
+}
+const appLoadDate = new Date()
+
+function buildTrainingPlan(profile: TrainingProfile): TrainingDay[] {
+  const dayNames = profile.days <= 3
+    ? Array.from({ length: profile.days }, (_, index) => `Full body ${index + 1}`)
+    : profile.days === 4
+      ? ['Upper body A', 'Lower body A', 'Upper body B', 'Lower body B']
+      : Array.from({ length: profile.days }, (_, index) => ['Push', 'Pull', 'Legs', 'Upper body', 'Lower body', 'Full body', 'Full body'][index])
+
+  const equipment = profile.equipment === 'Full gym'
+    ? ['Barbell', 'Dumbbells', 'Cable', 'Bodyweight']
+    : profile.equipment === 'Dumbbells and bands'
+      ? ['Dumbbells', 'Bodyweight']
+      : ['Bodyweight']
+  const available = exerciseLibrary.filter((exercise) => equipment.includes(exercise.equipment))
+
+  return dayNames.map((dayName, dayIndex) => {
+    let targetGroups: string[]
+    if (dayName.toLowerCase().includes('upper') || dayName === 'Push' || dayName === 'Pull') {
+      targetGroups = ['Chest', 'Back', 'Shoulders', 'Triceps']
+    } else if (dayName.toLowerCase().includes('lower') || dayName === 'Legs') {
+      targetGroups = ['Legs', 'Hamstrings', 'Glutes', 'Core']
+    } else {
+      targetGroups = ['Legs', 'Chest', 'Back', 'Glutes', 'Core']
+    }
+
+    const candidates = available.filter((exercise) => targetGroups.includes(exercise.group))
+    const start = candidates.length ? dayIndex % candidates.length : 0
+    const rotated = [...candidates.slice(start), ...candidates.slice(0, start)]
+    const maxExercises = profile.duration <= 30 ? 3 : profile.duration <= 45 ? 4 : 5
+    const selected = rotated.slice(0, maxExercises)
+
+    return { name: dayName, exercises: selected.map((exercise) => exercise.name) }
+  })
+}
 
 const navItems: { name: Section; icon: typeof LayoutDashboard }[] = [
   { name: 'Dashboard', icon: LayoutDashboard },
@@ -52,10 +108,14 @@ function readLocal<T>(key: string, fallback: T): T {
 function App() {
   const [section, setSection] = useState<Section>('Dashboard')
   const [dark, setDark] = useState(true)
-  const storedProfile = readLocal('atlas-profile', { name: 'New Member', goal: 'Muscle development', experience: 'Beginner', days: 4 })
-  const [profile, setProfile] = useState(storedProfile.name === 'Alex Morgan'
-    ? { name: 'New Member', goal: 'Muscle development', experience: 'Beginner', days: 4 }
-    : storedProfile)
+  const storedProfile = readLocal<TrainingProfile>('atlas-profile', initialProfile)
+  const initialUserProfile: TrainingProfile = {
+    ...initialProfile,
+    ...storedProfile,
+    name: storedProfile.name === 'Alex Morgan' ? 'New Member' : storedProfile.name,
+    setupComplete: storedProfile.setupComplete ?? false,
+  }
+  const [profile, setProfile] = useState<TrainingProfile>(initialUserProfile)
   const [sessions, setSessions] = useState<SavedSession[]>(readLocal('atlas-sessions', []))
   const storedRecovery = readLocal('atlas-recovery', { sleep: 0, readiness: 0, fatigue: 0, soreness: 0, stress: 0 })
   const [recovery, setRecovery] = useState(
@@ -64,10 +124,18 @@ function App() {
       : storedRecovery,
   )
   const [query, setQuery] = useState('')
-  const [activeWorkout, setActiveWorkout] = useState('Chest & Triceps')
-  const [workout, setWorkout] = useState<WorkoutExercise[]>(() =>
-    workouts['Chest & Triceps'].map((name) => ({ name, sets: Array.from({ length: 3 }, () => ({ weight: '', reps: '' })) })),
-  )
+  const [activeWorkoutIndex, setActiveWorkoutIndex] = useState(0)
+  const [workout, setWorkout] = useState<WorkoutExercise[]>(() => {
+    if (!initialUserProfile.setupComplete) return []
+    const firstDay = buildTrainingPlan(initialUserProfile)[0]
+    return firstDay?.exercises.map((name) => ({
+      name,
+      sets: Array.from({ length: initialUserProfile.experience === 'Beginner' ? 2 : initialUserProfile.goal === 'Strength' ? 4 : 3 }, () => ({ weight: '', reps: '' })),
+    })) ?? []
+  })
+  const trainingPlan = useMemo(() => profile.setupComplete ? buildTrainingPlan(profile) : [], [profile])
+  const activeWorkout = trainingPlan[activeWorkoutIndex]
+  const today = appLoadDate
 
   useEffect(() => {
     localStorage.setItem('atlas-profile', JSON.stringify(profile))
@@ -81,9 +149,25 @@ function App() {
     localStorage.setItem('atlas-recovery', JSON.stringify(recovery))
   }, [recovery])
 
-  const selectWorkout = (name: string) => {
-    setActiveWorkout(name)
-    setWorkout(workouts[name].map((exercise) => ({ name: exercise, sets: Array.from({ length: 3 }, () => ({ weight: '', reps: '' })) })))
+  const selectWorkout = (index: number) => {
+    const selected = trainingPlan[index]
+    if (!selected) return
+    setActiveWorkoutIndex(index)
+    setWorkout(selected.exercises.map((name) => ({
+      name,
+      sets: Array.from({ length: profile.experience === 'Beginner' ? 2 : profile.goal === 'Strength' ? 4 : 3 }, () => ({ weight: '', reps: '' })),
+    })))
+  }
+
+  const completeTrainingSetup = (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    setProfile((current) => ({ ...current, setupComplete: true }))
+    setActiveWorkoutIndex(0)
+    const firstDay = buildTrainingPlan(profile)[0]
+    setWorkout(firstDay.exercises.map((name) => ({
+      name,
+      sets: Array.from({ length: profile.experience === 'Beginner' ? 2 : profile.goal === 'Strength' ? 4 : 3 }, () => ({ weight: '', reps: '' })),
+    })))
   }
 
   const updateSet = (exerciseIndex: number, setIndex: number, field: keyof WorkoutSet, value: string) => {
@@ -101,7 +185,7 @@ function App() {
   const saveSession = () => {
     setSessions((current) => [{
       id: Date.now(),
-      name: activeWorkout,
+      name: activeWorkout?.name ?? 'Training session',
       date: new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }),
       duration: 58,
       exercises: workout,
@@ -111,7 +195,10 @@ function App() {
   const coachBrief = useMemo(() => `PROJECT ATLAS COACHING BRIEF
 Profile: ${profile.experience} lifter
 Primary goal: ${profile.goal}
+Specific target: ${profile.goalTarget || 'Not specified'}
 Training frequency: ${profile.days} sessions per week
+Available equipment: ${profile.equipment}
+Training limitations or conditions disclosed: ${profile.limitations || 'None disclosed'}
 Recent sessions: ${sessions.length}
 Readiness: ${recovery.readiness}/10
 Sleep: ${recovery.sleep} hours
@@ -129,8 +216,8 @@ Please assess my recent progress, identify likely bottlenecks, and propose only 
   )
 
   const recentSessions = sessions.filter((session) => {
-    const sessionDate = new Date(session.date + ' ' + new Date().getFullYear())
-    return !Number.isNaN(sessionDate.getTime()) && Date.now() - sessionDate.getTime() <= 7 * 24 * 60 * 60 * 1000
+    const sessionDate = new Date(session.date + ' ' + today.getFullYear())
+    return !Number.isNaN(sessionDate.getTime()) && today.getTime() - sessionDate.getTime() <= 7 * 24 * 60 * 60 * 1000
   }).length
 
   const weeklyVolume = sessions
@@ -162,7 +249,7 @@ Please assess my recent progress, identify likely bottlenecks, and propose only 
       <main className="main">
         <header className="topbar">
           <div>
-            <p className="eyebrow">Tuesday, 8 December</p>
+            <p className="eyebrow">{today.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}</p>
             <h1>{section === 'Dashboard' ? `Good morning, ${profile.name.split(' ')[0]}` : section}</h1>
           </div>
           <button className="avatar" onClick={() => setSection('Profile')}>{profile.name.split(' ').map((word) => word[0]).join('').slice(0, 2)}</button>
@@ -172,11 +259,14 @@ Please assess my recent progress, identify likely bottlenecks, and propose only 
           <div className="dashboard">
             <section className="hero-card">
               <div className="hero-copy">
-                <span className="status-dot">{recovery.readiness > 0 ? 'CHECK-IN COMPLETE' : 'AWAITING CHECK-IN'}</span>
-                <h2>Chest &amp; Triceps</h2>
-                <p>Upper body · 5 exercises · 58 min</p>
-                <button className="primary" onClick={() => { selectWorkout('Chest & Triceps'); setSection('Training') }}>
-                  <Play size={17} fill="currentColor" /> Start session
+                <span className="status-dot">{profile.setupComplete ? 'YOUR PROGRAMME' : 'PERSONALISE YOUR TRAINING'}</span>
+                <h2>{activeWorkout?.name ?? 'Start with your goals'}</h2>
+                <p>{activeWorkout
+                  ? `${activeWorkout.exercises.length} exercises · ${profile.duration} min · ${profile.days} sessions per week`
+                  : 'Tell Atlas about your goals, schedule, equipment and limitations first.'}</p>
+                <button className="primary" onClick={() => { setSection('Training'); if (profile.setupComplete) selectWorkout(activeWorkoutIndex) }}>
+                  {profile.setupComplete ? <Play size={17} fill="currentColor" /> : <Plus size={17} />}
+                  {profile.setupComplete ? 'Start session' : 'Set up my programme'}
                 </button>
               </div>
               <div className="hero-score">
@@ -205,7 +295,7 @@ Please assess my recent progress, identify likely bottlenecks, and propose only 
               </article>
 
               <article className="panel">
-                <div className="panel-heading"><div><span className="section-kicker">THIS WEEK</span><h3>Sessions</h3></div><strong>{recentSessions} / {profile.days}</strong></div>
+                <div className="panel-heading"><div><span className="section-kicker">THIS WEEK</span><h3>Sessions</h3></div><strong>{recentSessions} / {profile.setupComplete ? profile.days : '—'}</strong></div>
                 <div className="week-row">
                   {['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((day, index) => (
                     <div key={`${day}-${index}`}><span>{day}</span><i className={index < recentSessions ? 'done' : ''}>{index < recentSessions ? '✓' : ''}</i></div>
@@ -226,40 +316,89 @@ Please assess my recent progress, identify likely bottlenecks, and propose only 
         )}
 
         {section === 'Training' && (
-          <div className="content-grid">
-            <aside className="session-menu">
-              <h3>Weekly programme</h3>
-              {Object.keys(workouts).map((name, index) => (
-                <button key={name} className={activeWorkout === name ? 'session-day active' : 'session-day'} onClick={() => selectWorkout(name)}>
-                  <span>DAY {index + 1}</span><strong>{name}</strong>
-                </button>
-              ))}
-            </aside>
-            <section className="workout">
-              <div className="workout-header">
-                <div><span className="section-kicker">{activeWorkout.toUpperCase()}</span><h2>Working session</h2></div>
-                <button className="secondary" onClick={saveSession}>Finish session</button>
-              </div>
-              {workout.map((exercise, exerciseIndex) => (
-                <article className="exercise-row" key={exercise.name}>
-                  <div className="exercise-name">
-                    <div className="exercise-icon"><Dumbbell size={18} /></div>
-                    <div><h3>{exercise.name}</h3><p>Target · 8–12 reps</p></div>
-                  </div>
-                  <div className="sets">
-                    {exercise.sets.map((set, setIndex) => (
-                      <div className="set-row" key={setIndex}>
-                        <span>{setIndex + 1}</span>
-                        <label><small>KG</small><input inputMode="decimal" value={set.weight} onChange={(event) => updateSet(exerciseIndex, setIndex, 'weight', event.target.value)} placeholder="—" /></label>
-                        <label><small>REPS</small><input inputMode="numeric" value={set.reps} onChange={(event) => updateSet(exerciseIndex, setIndex, 'reps', event.target.value)} placeholder="—" /></label>
-                      </div>
-                    ))}
-                    <button className="add-set" onClick={() => addSet(exerciseIndex)}><Plus size={14} /> Add set</button>
-                  </div>
-                </article>
-              ))}
+          !profile.setupComplete ? (
+            <section className="panel setup-panel">
+              <span className="section-kicker">YOUR STARTING POINT</span>
+              <h2>Build a programme around you</h2>
+              <p className="muted">Answer a few basics before Atlas suggests a routine. Nothing is set in advance; you can update these choices later.</p>
+              <form className="setup-form" onSubmit={completeTrainingSetup}>
+                <div className="form-grid">
+                  <label>What is your primary goal?
+                    <select required value={profile.goal} onChange={(event) => setProfile({ ...profile, goal: event.target.value })}>
+                      <option value="">Choose a goal</option>
+                      <option>Muscle development</option><option>Strength</option><option>Body recomposition</option>
+                      <option>Fat reduction</option><option>General fitness</option><option>Athletic performance</option>
+                    </select>
+                  </label>
+                  <label>What would you like to achieve? (optional)
+                    <input value={profile.goalTarget} onChange={(event) => setProfile({ ...profile, goalTarget: event.target.value })} placeholder="e.g. build strength in my main lifts" />
+                  </label>
+                  <label>Training experience
+                    <select required value={profile.experience} onChange={(event) => setProfile({ ...profile, experience: event.target.value })}>
+                      <option value="">Choose experience</option><option>Beginner</option><option>Intermediate</option><option>Advanced</option>
+                    </select>
+                  </label>
+                  <label>Days available each week
+                    <select required value={profile.days || ''} onChange={(event) => setProfile({ ...profile, days: Number(event.target.value) })}>
+                      <option value="">Choose days</option>{[1, 2, 3, 4, 5, 6, 7].map((days) => <option key={days} value={days}>{days} {days === 1 ? 'day' : 'days'}</option>)}
+                    </select>
+                  </label>
+                  <label>Time available per session
+                    <select required value={profile.duration || ''} onChange={(event) => setProfile({ ...profile, duration: Number(event.target.value) })}>
+                      <option value="">Choose a duration</option><option value="30">About 30 minutes</option><option value="45">About 45 minutes</option><option value="60">About 60 minutes</option><option value="90">90 minutes or more</option>
+                    </select>
+                  </label>
+                  <label>Equipment available
+                    <select required value={profile.equipment} onChange={(event) => setProfile({ ...profile, equipment: event.target.value })}>
+                      <option value="">Choose equipment</option><option>Full gym</option><option>Dumbbells and bands</option><option>Bodyweight only</option>
+                    </select>
+                  </label>
+                </div>
+                <label className="limitation-field">Any injuries, health conditions, movement limitations, or exercises you need to avoid? (optional)
+                  <textarea value={profile.limitations} onChange={(event) => setProfile({ ...profile, limitations: event.target.value })} placeholder="Share only what you’re comfortable sharing. Leave blank if none." />
+                </label>
+                <p className="safety-note">Atlas is not a medical service. If you have an injury or health concern, get appropriate professional advice before exercising. Any routine is a starting suggestion for you to review.</p>
+                <button className="primary" type="submit">Create my starting programme</button>
+              </form>
             </section>
-          </div>
+          ) : (
+            <div className="content-grid">
+              <aside className="session-menu">
+                <h3>Your weekly programme</h3>
+                {trainingPlan.map((day, index) => (
+                  <button key={`${day.name}-${index}`} className={activeWorkoutIndex === index ? 'session-day active' : 'session-day'} onClick={() => selectWorkout(index)}>
+                    <span>DAY {index + 1}</span><strong>{day.name}</strong>
+                  </button>
+                ))}
+                <button className="text-button" onClick={() => setProfile((current) => ({ ...current, setupComplete: false }))}>Edit training setup</button>
+              </aside>
+              <section className="workout">
+                <div className="workout-header">
+                  <div><span className="section-kicker">{activeWorkout?.name.toUpperCase()}</span><h2>Working session</h2></div>
+                  <button className="secondary" onClick={saveSession} disabled={!workout.length}>Finish session</button>
+                </div>
+                {workout.map((exercise, exerciseIndex) => (
+                  <article className="exercise-row" key={exercise.name}>
+                    <div className="exercise-name">
+                      <div className="exercise-icon"><Dumbbell size={18} /></div>
+                      <div><h3>{exercise.name}</h3><p>Target · {profile.goal === 'Strength' ? '4–6' : profile.goal === 'Muscle development' ? '8–12' : '8–15'} reps · review before training</p></div>
+                    </div>
+                    <div className="sets">
+                      {exercise.sets.map((set, setIndex) => (
+                        <div className="set-row" key={setIndex}>
+                          <span>{setIndex + 1}</span>
+                          <label><small>KG</small><input inputMode="decimal" value={set.weight} onChange={(event) => updateSet(exerciseIndex, setIndex, 'weight', event.target.value)} placeholder="—" /></label>
+                          <label><small>REPS</small><input inputMode="numeric" value={set.reps} onChange={(event) => updateSet(exerciseIndex, setIndex, 'reps', event.target.value)} placeholder="—" /></label>
+                        </div>
+                      ))}
+                      <button className="add-set" onClick={() => addSet(exerciseIndex)}><Plus size={14} /> Add set</button>
+                    </div>
+                  </article>
+                ))}
+                {profile.limitations && <p className="safety-note">You noted a limitation during setup. Review each movement and adjust or skip anything that does not feel appropriate.</p>}
+              </section>
+            </div>
+          )
         )}
 
         {section === 'Exercises' && (
@@ -359,9 +498,13 @@ Please assess my recent progress, identify likely bottlenecks, and propose only 
             <div className="profile-header"><div className="avatar large">{profile.name.split(' ').map((word) => word[0]).join('').slice(0, 2)}</div><div><h2>{profile.name}</h2><p>Atlas member</p></div></div>
             <div className="form-grid">
               <label>Display name<input value={profile.name} onChange={(event) => setProfile({ ...profile, name: event.target.value })} /></label>
-              <label>Primary goal<select value={profile.goal} onChange={(event) => setProfile({ ...profile, goal: event.target.value })}><option>Muscle development</option><option>Strength development</option><option>Fat reduction</option><option>General fitness</option></select></label>
-              <label>Experience<select value={profile.experience} onChange={(event) => setProfile({ ...profile, experience: event.target.value })}><option>Beginner</option><option>Intermediate</option><option>Advanced</option></select></label>
-              <label>Sessions per week<input type="number" min="1" max="7" value={profile.days} onChange={(event) => setProfile({ ...profile, days: Number(event.target.value) })} /></label>
+              <label>Primary goal<select value={profile.goal} onChange={(event) => setProfile({ ...profile, goal: event.target.value })}><option value="">Not set</option><option>Muscle development</option><option>Strength</option><option>Body recomposition</option><option>Fat reduction</option><option>General fitness</option><option>Athletic performance</option></select></label>
+              <label>Experience<select value={profile.experience} onChange={(event) => setProfile({ ...profile, experience: event.target.value })}><option value="">Not set</option><option>Beginner</option><option>Intermediate</option><option>Advanced</option></select></label>
+              <label>Sessions per week<input type="number" min="1" max="7" value={profile.days || ''} onChange={(event) => setProfile({ ...profile, days: Number(event.target.value) })} /></label>
+              <label>Session duration (minutes)<input type="number" min="15" max="180" value={profile.duration || ''} onChange={(event) => setProfile({ ...profile, duration: Number(event.target.value) })} /></label>
+              <label>Available equipment<select value={profile.equipment} onChange={(event) => setProfile({ ...profile, equipment: event.target.value })}><option value="">Not set</option><option>Full gym</option><option>Dumbbells and bands</option><option>Bodyweight only</option></select></label>
+              <label>Specific target<input value={profile.goalTarget} onChange={(event) => setProfile({ ...profile, goalTarget: event.target.value })} /></label>
+              <label className="limitation-field">Limitations, health conditions, or exercises to avoid<textarea value={profile.limitations} onChange={(event) => setProfile({ ...profile, limitations: event.target.value })} /></label>
             </div>
           </section>
         )}
