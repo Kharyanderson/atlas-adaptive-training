@@ -1,5 +1,11 @@
 # React + TypeScript + Vite
 
+## Use Atlas on iPhone
+
+Atlas is an installable web app. The GitHub Actions workflow in `.github/workflows/deploy.yml` builds and publishes the generated `dist` folder to GitHub Pages whenever `main` or `master` is pushed. Enable **Settings → Pages → Build and deployment → GitHub Actions** in the repository. HTTPS is required for installation and offline caching.
+
+After deployment, open the Pages URL in iPhone Safari, tap **Share**, then **Add to Home Screen**. Launch Atlas from the new Home Screen icon. The app can then load its cached shell without a connection; workout and profile data are saved locally on that iPhone and do not sync with the computer.
+
 This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
 
 Currently, two official plugins are available:
