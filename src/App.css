@@ -190,9 +190,11 @@
 .content-grid { display: grid; grid-template-columns: 220px 1fr; gap: 16px; }
 .session-menu { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 12px; }
 .session-menu h3 { padding: 8px 8px 12px; margin: 0; font-size: 13px; }
+.program-summary { margin: 0 8px 10px; color: var(--muted); font-size: 10px; line-height: 1.5; }
 .session-day { width: 100%; min-height: 66px; border: 0; border-radius: 8px; background: transparent; color: var(--text); display: grid; align-content: center; gap: 4px; text-align: left; padding: 8px 10px; }
 .session-day span { color: var(--muted); font-size: 9px; letter-spacing: .12em; }
 .session-day.active { background: var(--lime-soft); color: var(--lime); }
+.session-day small { font-size: 9px; color: var(--muted); line-height: 1.35; }
 .workout { min-width: 0; }
 .workout-header { display: flex; justify-content: space-between; align-items: center; margin: 4px 0 14px; }
 .workout-header h2 { margin: 5px 0 0; }
@@ -256,6 +258,14 @@
 .setup-panel h2 { margin: 8px 0; font-size: 27px; }
 .setup-form { margin-top: 22px; }
 .setup-form .form-grid { margin-top: 0; }
+.choice-group { min-width: 0; border: 1px solid var(--line); border-radius: 10px; padding: 13px; margin: 17px 0 0; }
+.choice-group legend { padding: 0 5px; color: var(--text); font-size: 12px; font-weight: 700; }
+.choice-help { margin: 0 0 10px; color: var(--muted); font-size: 11px; }
+.choice-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.form-grid > .choice-group { grid-column: 1 / -1; }
+.setup-form .choice { min-height: 38px; display: flex; align-items: center; gap: 8px; padding: 7px 9px; background: var(--surface-2); border: 1px solid var(--line); border-radius: 7px; color: var(--text); }
+.setup-form .choice input { width: 15px; height: 15px; min-height: 15px; margin: 0; padding: 0; border: 0; accent-color: var(--lime); }
+.focus-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 .setup-form label, .limitation-field { display: grid; gap: 7px; color: var(--muted); font-size: 12px; }
 .setup-form input, .setup-form select, .setup-form textarea, .limitation-field textarea {
   min-width: 0;
@@ -305,6 +315,7 @@
   .exercise-grid { grid-template-columns: 1fr; }
   .chart-panel { gap: 5px; }
   .form-grid { grid-template-columns: 1fr; }
+  .choice-grid, .focus-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .set-row { grid-template-columns: 18px 52px 52px; }
   .set-row input { width: 52px; }
 }

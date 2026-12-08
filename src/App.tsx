@@ -8,12 +8,15 @@ import './App.css'
 type Section = 'Dashboard' | 'Training' | 'Exercises' | 'Progress' | 'Nutrition' | 'Recovery' | 'Coach' | 'Profile'
 
 type WorkoutSet = { weight: string; reps: string }
-type WorkoutExercise = { name: string; sets: WorkoutSet[] }
+type WorkoutExercise = { name: string; sets: WorkoutSet[]; targetReps: string; priority: boolean }
 type SavedSession = { id: number; name: string; date: string; duration: number; exercises: WorkoutExercise[] }
 type TrainingProfile = {
   name: string
   goal: string
+  secondaryGoals: string[]
   goalTarget: string
+  splitPreference: string
+  focusAreas: string[]
   experience: string
   days: number
   duration: number
@@ -21,27 +24,47 @@ type TrainingProfile = {
   limitations: string
   setupComplete: boolean
 }
-type TrainingDay = { name: string; exercises: string[] }
+type TrainingDay = { name: string; focus: string; exercises: string[] }
+type SplitDay = { name: string; groups: string[] }
 
 const exerciseLibrary = [
-  { name: 'Barbell back squat', group: 'Legs', equipment: 'Barbell', pattern: 'Squat' },
-  { name: 'Incline dumbbell press', group: 'Chest', equipment: 'Dumbbells', pattern: 'Push' },
-  { name: 'Lat pulldown', group: 'Back', equipment: 'Cable', pattern: 'Pull' },
-  { name: 'Romanian deadlift', group: 'Hamstrings', equipment: 'Barbell', pattern: 'Hinge' },
-  { name: 'Seated cable row', group: 'Back', equipment: 'Cable', pattern: 'Pull' },
+  { name: 'Barbell back squat', group: 'Quads', equipment: 'Barbell', pattern: 'Compound' },
+  { name: 'Leg press', group: 'Quads', equipment: 'Machine', pattern: 'Compound' },
+  { name: 'Walking lunge', group: 'Quads', equipment: 'Dumbbells', pattern: 'Compound' },
+  { name: 'Reverse lunge', group: 'Quads', equipment: 'Bodyweight', pattern: 'Compound' },
+  { name: 'Romanian deadlift', group: 'Hamstrings', equipment: 'Barbell', pattern: 'Compound' },
+  { name: 'Seated leg curl', group: 'Hamstrings', equipment: 'Machine', pattern: 'Isolation' },
+  { name: 'Glute bridge', group: 'Glutes', equipment: 'Bodyweight', pattern: 'Compound' },
+  { name: 'Hip thrust', group: 'Glutes', equipment: 'Barbell', pattern: 'Compound' },
+  { name: 'Standing calf raise', group: 'Calves', equipment: 'Machine', pattern: 'Isolation' },
+  { name: 'Incline dumbbell press', group: 'Chest', equipment: 'Dumbbells', pattern: 'Compound' },
+  { name: 'Machine chest press', group: 'Chest', equipment: 'Machine', pattern: 'Compound' },
+  { name: 'Push-up', group: 'Chest', equipment: 'Bodyweight', pattern: 'Compound' },
+  { name: 'Cable fly', group: 'Chest', equipment: 'Cable', pattern: 'Isolation' },
+  { name: 'Lat pulldown', group: 'Back', equipment: 'Cable', pattern: 'Compound' },
+  { name: 'Seated cable row', group: 'Back', equipment: 'Cable', pattern: 'Compound' },
+  { name: 'One-arm dumbbell row', group: 'Back', equipment: 'Dumbbells', pattern: 'Compound' },
+  { name: 'Dumbbell shoulder press', group: 'Shoulders', equipment: 'Dumbbells', pattern: 'Compound' },
   { name: 'Lateral raise', group: 'Shoulders', equipment: 'Dumbbells', pattern: 'Isolation' },
+  { name: 'Face pull', group: 'Shoulders', equipment: 'Cable', pattern: 'Isolation' },
   { name: 'Triceps pushdown', group: 'Triceps', equipment: 'Cable', pattern: 'Isolation' },
-  { name: 'Walking lunge', group: 'Legs', equipment: 'Dumbbells', pattern: 'Lunge' },
-  { name: 'Push-up', group: 'Chest', equipment: 'Bodyweight', pattern: 'Push' },
-  { name: 'Glute bridge', group: 'Glutes', equipment: 'Bodyweight', pattern: 'Hinge' },
-  { name: 'Reverse lunge', group: 'Legs', equipment: 'Bodyweight', pattern: 'Lunge' },
+  { name: 'Overhead triceps extension', group: 'Triceps', equipment: 'Dumbbells', pattern: 'Isolation' },
+  { name: 'Dumbbell curl', group: 'Biceps', equipment: 'Dumbbells', pattern: 'Isolation' },
+  { name: 'Cable curl', group: 'Biceps', equipment: 'Cable', pattern: 'Isolation' },
   { name: 'Bird dog', group: 'Core', equipment: 'Bodyweight', pattern: 'Core' },
+  { name: 'Plank', group: 'Core', equipment: 'Bodyweight', pattern: 'Core' },
+  { name: 'Marching intervals', group: 'Conditioning', equipment: 'Bodyweight', pattern: 'Conditioning' },
+  { name: 'World’s greatest stretch', group: 'Mobility', equipment: 'Bodyweight', pattern: 'Mobility' },
+  { name: 'Skater step', group: 'Athletic performance', equipment: 'Bodyweight', pattern: 'Athletic' },
 ]
 
 const initialProfile: TrainingProfile = {
   name: 'New Member',
   goal: '',
+  secondaryGoals: [],
   goalTarget: '',
+  splitPreference: '',
+  focusAreas: [],
   experience: '',
   days: 0,
   duration: 0,
@@ -52,36 +75,116 @@ const initialProfile: TrainingProfile = {
 const appLoadDate = new Date()
 
 function buildTrainingPlan(profile: TrainingProfile): TrainingDay[] {
-  const dayNames = profile.days <= 3
-    ? Array.from({ length: profile.days }, (_, index) => `Full body ${index + 1}`)
-    : profile.days === 4
-      ? ['Upper body A', 'Lower body A', 'Upper body B', 'Lower body B']
-      : Array.from({ length: profile.days }, (_, index) => ['Push', 'Pull', 'Legs', 'Upper body', 'Lower body', 'Full body', 'Full body'][index])
+  const fullBodyGroups = ['Quads', 'Hamstrings', 'Chest', 'Back', 'Shoulders', 'Glutes', 'Core']
+  const upperGroups = ['Chest', 'Back', 'Shoulders', 'Biceps', 'Triceps']
+  const lowerGroups = ['Quads', 'Hamstrings', 'Glutes', 'Calves', 'Core']
+  const pushGroups = ['Chest', 'Shoulders', 'Triceps']
+  const pullGroups = ['Back', 'Biceps', 'Shoulders']
+  const bodyPartDays: SplitDay[] = [
+    { name: 'Chest & back', groups: ['Chest', 'Back'] },
+    { name: 'Lower body', groups: lowerGroups },
+    { name: 'Shoulders & arms', groups: ['Shoulders', 'Biceps', 'Triceps'] },
+    { name: 'Upper body', groups: upperGroups },
+    { name: 'Lower body & core', groups: lowerGroups },
+    { name: 'Arms & focus', groups: ['Biceps', 'Triceps', ...profile.focusAreas] },
+  ]
+
+  let split = profile.splitPreference
+  if (!split || split === 'Let Atlas choose') {
+    split = profile.days <= 3 ? 'Full body' : profile.days <= 5 ? 'Upper / lower' : 'Push / pull / legs'
+  }
+
+  let splitDays: SplitDay[]
+  if (split === 'Full body' || (split !== 'Full body' && profile.days <= 2)) {
+    splitDays = Array.from({ length: profile.days }, (_, index) => ({
+      name: profile.days <= 2 && split !== 'Full body' ? `Full body (adapted) ${index + 1}` : `Full body ${index + 1}`,
+      groups: fullBodyGroups,
+    }))
+  } else if (split === 'Upper / lower') {
+    splitDays = Array.from({ length: profile.days }, (_, index) => ({
+      name: index % 2 === 0 ? `Upper body ${index < 2 ? 'A' : 'B'}` : `Lower body ${index < 2 ? 'A' : 'B'}`,
+      groups: index % 2 === 0 ? upperGroups : lowerGroups,
+    }))
+  } else if (split === 'Push / pull / legs') {
+    splitDays = Array.from({ length: profile.days }, (_, index) => {
+      const phase = ['Push', 'Pull', 'Legs'][index % 3]
+      return {
+        name: phase,
+        groups: phase === 'Push' ? pushGroups : phase === 'Pull' ? pullGroups : lowerGroups,
+      }
+    })
+  } else {
+    splitDays = Array.from({ length: profile.days }, (_, index) => bodyPartDays[index % bodyPartDays.length])
+  }
 
   const equipment = profile.equipment === 'Full gym'
-    ? ['Barbell', 'Dumbbells', 'Cable', 'Bodyweight']
+    ? ['Barbell', 'Dumbbells', 'Cable', 'Machine', 'Bodyweight']
     : profile.equipment === 'Dumbbells and bands'
       ? ['Dumbbells', 'Bodyweight']
       : ['Bodyweight']
   const available = exerciseLibrary.filter((exercise) => equipment.includes(exercise.equipment))
+  const maxExercises = profile.duration <= 30 ? 3 : profile.duration <= 45 ? 4 : profile.duration <= 60 ? 5 : 6
 
-  return dayNames.map((dayName, dayIndex) => {
-    let targetGroups: string[]
-    if (dayName.toLowerCase().includes('upper') || dayName === 'Push' || dayName === 'Pull') {
-      targetGroups = ['Chest', 'Back', 'Shoulders', 'Triceps']
-    } else if (dayName.toLowerCase().includes('lower') || dayName === 'Legs') {
-      targetGroups = ['Legs', 'Hamstrings', 'Glutes', 'Core']
-    } else {
-      targetGroups = ['Legs', 'Chest', 'Back', 'Glutes', 'Core']
+  return splitDays.map((day) => {
+    const groups = [...new Set([...profile.focusAreas, ...day.groups].filter((group) => day.groups.includes(group)))]
+    const candidates = available.filter((exercise) => groups.includes(exercise.group))
+    const selected: typeof exerciseLibrary = []
+    const counts = new Map<string, number>()
+
+    for (const group of groups) {
+      const candidate = candidates.find((exercise) => exercise.group === group && !selected.includes(exercise))
+      if (candidate) {
+        selected.push(candidate)
+        counts.set(group, 1)
+      }
+      if (selected.length >= maxExercises) break
     }
 
-    const candidates = available.filter((exercise) => targetGroups.includes(exercise.group))
-    const start = candidates.length ? dayIndex % candidates.length : 0
-    const rotated = [...candidates.slice(start), ...candidates.slice(0, start)]
-    const maxExercises = profile.duration <= 30 ? 3 : profile.duration <= 45 ? 4 : 5
-    const selected = rotated.slice(0, maxExercises)
+    while (selected.length < maxExercises) {
+      const candidate = candidates.find((exercise) => !selected.includes(exercise) && (counts.get(exercise.group) ?? 0) < 2)
+      if (!candidate) break
+      selected.push(candidate)
+      counts.set(candidate.group, (counts.get(candidate.group) ?? 0) + 1)
+    }
 
-    return { name: dayName, exercises: selected.map((exercise) => exercise.name) }
+    const additionalGoalExercises = [...new Set([
+      ...(profile.goal === 'General fitness' || profile.goal === 'Fat reduction' || profile.goal === 'Body recomposition'
+        || profile.secondaryGoals.includes('Fitness & conditioning') || profile.secondaryGoals.includes('Body composition')
+        ? ['Conditioning'] : []),
+      ...(profile.goal === 'Mobility & movement' || profile.secondaryGoals.includes('Mobility') ? ['Mobility'] : []),
+      ...(profile.goal === 'Athletic performance' || profile.secondaryGoals.includes('Athletic performance') ? ['Athletic performance'] : []),
+    ])]
+    if (additionalGoalExercises.length) {
+      const goalGroup = additionalGoalExercises[splitDays.indexOf(day) % additionalGoalExercises.length]
+      const goalExercise = available.find((exercise) => exercise.group === goalGroup)
+      if (goalExercise) {
+        if (selected.length >= maxExercises && selected.length > 2) selected.pop()
+        selected.push(goalExercise)
+      }
+    }
+
+    const emphasized = profile.focusAreas.filter((area) => day.groups.includes(area))
+    return {
+      name: day.name,
+      focus: emphasized.length ? `Priority: ${emphasized.join(', ')}` : day.groups.slice(0, 3).join(' · '),
+      exercises: selected.map((exercise) => exercise.name),
+    }
+  })
+}
+
+function createWorkoutExercises(day: TrainingDay, profile: TrainingProfile): WorkoutExercise[] {
+  const strengthFocused = profile.goal === 'Strength' || profile.secondaryGoals.includes('Strength')
+  const baseSets = profile.experience === 'Beginner' ? 2 : 3
+  return day.exercises.map((name) => {
+    const exercise = exerciseLibrary.find((item) => item.name === name)
+    const priority = Boolean(exercise && profile.focusAreas.includes(exercise.group))
+    const compound = exercise?.pattern === 'Compound'
+    return {
+      name,
+      priority,
+      targetReps: strengthFocused && compound ? '4–6' : compound ? '6–10' : '10–15',
+      sets: Array.from({ length: Math.min(4, baseSets + (priority && baseSets < 4 ? 1 : 0)) }, () => ({ weight: '', reps: '' })),
+    }
   })
 }
 
@@ -128,10 +231,7 @@ function App() {
   const [workout, setWorkout] = useState<WorkoutExercise[]>(() => {
     if (!initialUserProfile.setupComplete) return []
     const firstDay = buildTrainingPlan(initialUserProfile)[0]
-    return firstDay?.exercises.map((name) => ({
-      name,
-      sets: Array.from({ length: initialUserProfile.experience === 'Beginner' ? 2 : initialUserProfile.goal === 'Strength' ? 4 : 3 }, () => ({ weight: '', reps: '' })),
-    })) ?? []
+    return firstDay ? createWorkoutExercises(firstDay, initialUserProfile) : []
   })
   const trainingPlan = useMemo(() => profile.setupComplete ? buildTrainingPlan(profile) : [], [profile])
   const activeWorkout = trainingPlan[activeWorkoutIndex]
@@ -153,10 +253,7 @@ function App() {
     const selected = trainingPlan[index]
     if (!selected) return
     setActiveWorkoutIndex(index)
-    setWorkout(selected.exercises.map((name) => ({
-      name,
-      sets: Array.from({ length: profile.experience === 'Beginner' ? 2 : profile.goal === 'Strength' ? 4 : 3 }, () => ({ weight: '', reps: '' })),
-    })))
+    setWorkout(createWorkoutExercises(selected, profile))
   }
 
   const completeTrainingSetup = (event: React.FormEvent<HTMLFormElement>) => {
@@ -164,10 +261,7 @@ function App() {
     setProfile((current) => ({ ...current, setupComplete: true }))
     setActiveWorkoutIndex(0)
     const firstDay = buildTrainingPlan(profile)[0]
-    setWorkout(firstDay.exercises.map((name) => ({
-      name,
-      sets: Array.from({ length: profile.experience === 'Beginner' ? 2 : profile.goal === 'Strength' ? 4 : 3 }, () => ({ weight: '', reps: '' })),
-    })))
+    setWorkout(firstDay ? createWorkoutExercises(firstDay, profile) : [])
   }
 
   const updateSet = (exerciseIndex: number, setIndex: number, field: keyof WorkoutSet, value: string) => {
@@ -195,8 +289,11 @@ function App() {
   const coachBrief = useMemo(() => `PROJECT ATLAS COACHING BRIEF
 Profile: ${profile.experience} lifter
 Primary goal: ${profile.goal}
+Additional priorities: ${profile.secondaryGoals.join(', ') || 'None selected'}
 Specific target: ${profile.goalTarget || 'Not specified'}
 Training frequency: ${profile.days} sessions per week
+Split preference: ${profile.splitPreference}
+Priority areas: ${profile.focusAreas.join(', ') || 'None selected'}
 Available equipment: ${profile.equipment}
 Training limitations or conditions disclosed: ${profile.limitations || 'None disclosed'}
 Recent sessions: ${sessions.length}
@@ -327,12 +424,32 @@ Please assess my recent progress, identify likely bottlenecks, and propose only 
                     <select required value={profile.goal} onChange={(event) => setProfile({ ...profile, goal: event.target.value })}>
                       <option value="">Choose a goal</option>
                       <option>Muscle development</option><option>Strength</option><option>Body recomposition</option>
-                      <option>Fat reduction</option><option>General fitness</option><option>Athletic performance</option>
+                      <option>Fat reduction</option><option>General fitness</option><option>Mobility &amp; movement</option><option>Athletic performance</option>
                     </select>
                   </label>
                   <label>What would you like to achieve? (optional)
                     <input value={profile.goalTarget} onChange={(event) => setProfile({ ...profile, goalTarget: event.target.value })} placeholder="e.g. build strength in my main lifts" />
                   </label>
+                  <fieldset className="choice-group">
+                    <legend>What else matters to you? Select any that apply</legend>
+                    <div className="choice-grid">
+                      {['Muscle development', 'Strength', 'Body composition', 'Fitness & conditioning', 'Mobility', 'Athletic performance'].map((goal) => (
+                        <label className="choice" key={goal}>
+                          <input
+                            type="checkbox"
+                            checked={profile.secondaryGoals.includes(goal)}
+                            onChange={(event) => setProfile({
+                              ...profile,
+                              secondaryGoals: event.target.checked
+                                ? [...profile.secondaryGoals, goal]
+                                : profile.secondaryGoals.filter((item) => item !== goal),
+                            })}
+                          />
+                          <span>{goal}</span>
+                        </label>
+                      ))}
+                    </div>
+                  </fieldset>
                   <label>Training experience
                     <select required value={profile.experience} onChange={(event) => setProfile({ ...profile, experience: event.target.value })}>
                       <option value="">Choose experience</option><option>Beginner</option><option>Intermediate</option><option>Advanced</option>
@@ -353,35 +470,70 @@ Please assess my recent progress, identify likely bottlenecks, and propose only 
                       <option value="">Choose equipment</option><option>Full gym</option><option>Dumbbells and bands</option><option>Bodyweight only</option>
                     </select>
                   </label>
+                  <label>How would you like sessions organised?
+                    <select required value={profile.splitPreference} onChange={(event) => setProfile({ ...profile, splitPreference: event.target.value })}>
+                      <option value="">Choose a split</option><option>Let Atlas choose</option><option>Full body</option>
+                      <option>Upper / lower</option><option>Push / pull / legs</option><option>Body-part split</option>
+                    </select>
+                  </label>
                 </div>
+                <fieldset className="choice-group">
+                  <legend>Which areas would you like to prioritise? Select any that apply</legend>
+                  <p className="choice-help">Atlas will give selected areas more attention in compatible sessions.</p>
+                  <div className="choice-grid focus-grid">
+                    {['Chest', 'Back', 'Shoulders', 'Biceps', 'Triceps', 'Quads', 'Hamstrings', 'Glutes', 'Calves', 'Core'].map((area) => (
+                      <label className="choice" key={area}>
+                        <input
+                          type="checkbox"
+                          checked={profile.focusAreas.includes(area)}
+                          onChange={(event) => setProfile({
+                            ...profile,
+                            focusAreas: event.target.checked
+                              ? [...profile.focusAreas, area]
+                              : profile.focusAreas.filter((item) => item !== area),
+                          })}
+                        />
+                        <span>{area}</span>
+                      </label>
+                    ))}
+                  </div>
+                </fieldset>
                 <label className="limitation-field">Any injuries, health conditions, movement limitations, or exercises you need to avoid? (optional)
                   <textarea value={profile.limitations} onChange={(event) => setProfile({ ...profile, limitations: event.target.value })} placeholder="Share only what you’re comfortable sharing. Leave blank if none." />
                 </label>
-                <p className="safety-note">Atlas is not a medical service. If you have an injury or health concern, get appropriate professional advice before exercising. Any routine is a starting suggestion for you to review.</p>
-                <button className="primary" type="submit">Create my starting programme</button>
+                <p className="safety-note">Atlas considers your selected split, goals, equipment, schedule and focus areas when arranging exercises and emphasis. Health conditions are recorded for your review; Atlas does not diagnose or prescribe around them. If you have an injury or health concern, get professional advice before exercising.</p>
+                <button className="primary" type="submit">Build and review my programme</button>
               </form>
             </section>
           ) : (
             <div className="content-grid">
               <aside className="session-menu">
                 <h3>Your weekly programme</h3>
+                <p className="program-summary">
+                  {profile.days <= 2 && profile.splitPreference !== 'Full body'
+                    ? `Full body adapted to ${profile.days} available days`
+                    : profile.splitPreference === 'Let Atlas choose' || !profile.splitPreference
+                      ? `Suggested split for ${profile.days} available days`
+                    : `${profile.splitPreference} · ${profile.days} days`}
+                  {profile.focusAreas.length > 0 ? ` · Focus: ${profile.focusAreas.join(', ')}` : ''}
+                </p>
                 {trainingPlan.map((day, index) => (
                   <button key={`${day.name}-${index}`} className={activeWorkoutIndex === index ? 'session-day active' : 'session-day'} onClick={() => selectWorkout(index)}>
-                    <span>DAY {index + 1}</span><strong>{day.name}</strong>
+                    <span>DAY {index + 1}</span><strong>{day.name}</strong><small>{day.focus}</small>
                   </button>
                 ))}
                 <button className="text-button" onClick={() => setProfile((current) => ({ ...current, setupComplete: false }))}>Edit training setup</button>
               </aside>
               <section className="workout">
                 <div className="workout-header">
-                  <div><span className="section-kicker">{activeWorkout?.name.toUpperCase()}</span><h2>Working session</h2></div>
+                  <div><span className="section-kicker">{activeWorkout?.focus.toUpperCase()}</span><h2>{activeWorkout?.name ?? 'Working session'}</h2></div>
                   <button className="secondary" onClick={saveSession} disabled={!workout.length}>Finish session</button>
                 </div>
                 {workout.map((exercise, exerciseIndex) => (
                   <article className="exercise-row" key={exercise.name}>
                     <div className="exercise-name">
                       <div className="exercise-icon"><Dumbbell size={18} /></div>
-                      <div><h3>{exercise.name}</h3><p>Target · {profile.goal === 'Strength' ? '4–6' : profile.goal === 'Muscle development' ? '8–12' : '8–15'} reps · review before training</p></div>
+                      <div><h3>{exercise.name}</h3><p>Target · {exercise.targetReps} reps{exercise.priority ? ' · priority area' : ''} · review before training</p></div>
                     </div>
                     <div className="sets">
                       {exercise.sets.map((set, setIndex) => (
