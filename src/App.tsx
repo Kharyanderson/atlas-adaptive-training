@@ -52,9 +52,17 @@ function readLocal<T>(key: string, fallback: T): T {
 function App() {
   const [section, setSection] = useState<Section>('Dashboard')
   const [dark, setDark] = useState(true)
-  const [profile, setProfile] = useState(readLocal('atlas-profile', { name: 'Alex Morgan', goal: 'Muscle development', experience: 'Intermediate', days: 4 }))
+  const storedProfile = readLocal('atlas-profile', { name: 'New Member', goal: 'Muscle development', experience: 'Beginner', days: 4 })
+  const [profile, setProfile] = useState(storedProfile.name === 'Alex Morgan'
+    ? { name: 'New Member', goal: 'Muscle development', experience: 'Beginner', days: 4 }
+    : storedProfile)
   const [sessions, setSessions] = useState<SavedSession[]>(readLocal('atlas-sessions', []))
-  const [recovery, setRecovery] = useState(readLocal('atlas-recovery', { sleep: 8, readiness: 8, fatigue: 3, soreness: 3, stress: 4 }))
+  const storedRecovery = readLocal('atlas-recovery', { sleep: 0, readiness: 0, fatigue: 0, soreness: 0, stress: 0 })
+  const [recovery, setRecovery] = useState(
+    storedRecovery.sleep === 8 && storedRecovery.readiness === 8 && storedRecovery.fatigue === 3
+      ? { sleep: 0, readiness: 0, fatigue: 0, soreness: 0, stress: 0 }
+      : storedRecovery,
+  )
   const [query, setQuery] = useState('')
   const [activeWorkout, setActiveWorkout] = useState('Chest & Triceps')
   const [workout, setWorkout] = useState<WorkoutExercise[]>(() =>
@@ -120,6 +128,16 @@ Please assess my recent progress, identify likely bottlenecks, and propose only 
     `${exercise.name} ${exercise.group} ${exercise.equipment}`.toLowerCase().includes(query.toLowerCase()),
   )
 
+  const recentSessions = sessions.filter((session) => {
+    const sessionDate = new Date(session.date + ' ' + new Date().getFullYear())
+    return !Number.isNaN(sessionDate.getTime()) && Date.now() - sessionDate.getTime() <= 7 * 24 * 60 * 60 * 1000
+  }).length
+
+  const weeklyVolume = sessions
+    .flatMap((session) => session.exercises)
+    .flatMap((exercise) => exercise.sets)
+    .reduce((total, set) => total + (Number(set.weight) || 0) * (Number(set.reps) || 0), 0)
+
   return (
     <div className={dark ? 'app dark' : 'app'}>
       <aside className="sidebar">
@@ -154,7 +172,7 @@ Please assess my recent progress, identify likely bottlenecks, and propose only 
           <div className="dashboard">
             <section className="hero-card">
               <div className="hero-copy">
-                <span className="status-dot">READY TO TRAIN</span>
+                <span className="status-dot">{recovery.readiness > 0 ? 'CHECK-IN COMPLETE' : 'AWAITING CHECK-IN'}</span>
                 <h2>Chest &amp; Triceps</h2>
                 <p>Upper body · 5 exercises · 58 min</p>
                 <button className="primary" onClick={() => { selectWorkout('Chest & Triceps'); setSection('Training') }}>
@@ -169,9 +187,9 @@ Please assess my recent progress, identify likely bottlenecks, and propose only 
             </section>
 
             <section className="metrics">
-              <Metric label="Progress score" value="82" suffix="/100" detail="+4 this month" icon={<TrendingUp size={18} />} />
-              <Metric label="Training streak" value="3" suffix=" weeks" detail="Personal best: 5" icon={<Flame size={18} />} />
-              <Metric label="Weekly volume" value="18.4" suffix="k kg" detail="+6% vs last week" icon={<Dumbbell size={18} />} />
+              <Metric label="Progress score" value={sessions.length ? '0' : '0'} suffix="/100" detail="Complete check-ins to begin" icon={<TrendingUp size={18} />} />
+              <Metric label="Training streak" value="0" suffix=" weeks" detail="Personal best: 0" icon={<Flame size={18} />} />
+              <Metric label="Weekly volume" value={weeklyVolume >= 1000 ? (weeklyVolume / 1000).toFixed(1) : String(weeklyVolume)} suffix={weeklyVolume >= 1000 ? 'k kg' : ' kg'} detail="No previous week" icon={<Dumbbell size={18} />} />
             </section>
 
             <section className="dashboard-grid">
@@ -180,25 +198,27 @@ Please assess my recent progress, identify likely bottlenecks, and propose only 
                   <div><span className="section-kicker">ATLAS COACH</span><h3>Training insight</h3></div>
                   <Sparkles size={20} />
                 </div>
-                <p>Your squat volume is 8% above last month while readiness remains stable. Keep the next session controlled and build repetitions before adding load.</p>
+                <p>{sessions.length || recovery.readiness
+                  ? 'Your coach insights will appear after you log a workout or complete a recovery check-in.'
+                  : 'Complete your recovery check-in and log a workout to receive personalised insights.'}</p>
                 <button className="text-button" onClick={() => setSection('Coach')}>Open coaching <ChevronRight size={16} /></button>
               </article>
 
               <article className="panel">
-                <div className="panel-heading"><div><span className="section-kicker">THIS WEEK</span><h3>Sessions</h3></div><strong>3 / 4</strong></div>
+                <div className="panel-heading"><div><span className="section-kicker">THIS WEEK</span><h3>Sessions</h3></div><strong>{recentSessions} / {profile.days}</strong></div>
                 <div className="week-row">
                   {['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((day, index) => (
-                    <div key={`${day}-${index}`}><span>{day}</span><i className={index < 3 ? 'done' : ''}>{index < 3 ? '✓' : ''}</i></div>
+                    <div key={`${day}-${index}`}><span>{day}</span><i className={index < recentSessions ? 'done' : ''}>{index < recentSessions ? '✓' : ''}</i></div>
                   ))}
                 </div>
               </article>
 
               <article className="panel nutrition-card">
-                <div className="panel-heading"><div><span className="section-kicker">NUTRITION</span><h3>Today</h3></div><span>1,840 / 2,400 kcal</span></div>
+                <div className="panel-heading"><div><span className="section-kicker">NUTRITION</span><h3>Today</h3></div><span>0 / 0 kcal</span></div>
                 <div className="macro-row">
-                  <Macro label="Protein" value="132g" percent={76} />
-                  <Macro label="Carbs" value="218g" percent={68} />
-                  <Macro label="Fat" value="64g" percent={71} />
+                  <Macro label="Protein" value="0g" percent={0} />
+                  <Macro label="Carbs" value="0g" percent={0} />
+                  <Macro label="Fat" value="0g" percent={0} />
                 </div>
               </article>
             </section>
@@ -261,14 +281,12 @@ Please assess my recent progress, identify likely bottlenecks, and propose only 
           <section>
             <div className="metrics">
               <Metric label="Sessions" value={String(sessions.length)} suffix=" logged" detail="This month" icon={<Dumbbell size={18} />} />
-              <Metric label="Estimated 1RM" value="92" suffix=" kg" detail="+3 kg" icon={<TrendingUp size={18} />} />
-              <Metric label="Consistency" value="86" suffix="%" detail="Excellent" icon={<Activity size={18} />} />
+              <Metric label="Estimated 1RM" value="0" suffix=" kg" detail="No assessment yet" icon={<TrendingUp size={18} />} />
+              <Metric label="Consistency" value="0" suffix="%" detail="No sessions logged" icon={<Activity size={18} />} />
             </div>
             <article className="panel chart-panel">
-              <div className="panel-heading"><div><span className="section-kicker">STRENGTH</span><h3>Estimated 1RM</h3></div><strong>+5.2%</strong></div>
-              {[62, 68, 64, 72, 75, 74, 82, 78, 86, 92].map((height, index) => (
-                <div className="bar-column" key={index}><div style={{ height: `${height}px` }} /><span>{index + 1}</span></div>
-              ))}
+              <div className="panel-heading"><div><span className="section-kicker">STRENGTH</span><h3>Estimated 1RM</h3></div><strong>0%</strong></div>
+              {sessions.length === 0 && <p className="muted">No strength data yet</p>}
             </article>
           </section>
         )}
@@ -277,16 +295,16 @@ Please assess my recent progress, identify likely bottlenecks, and propose only 
           <section className="content-grid nutrition-layout">
             <article className="panel calorie-panel">
               <span className="section-kicker">DAILY ENERGY</span>
-              <h2>1,840 <small>kcal eaten</small></h2>
+              <h2>0 <small>kcal eaten</small></h2>
               <div className="calorie-track"><div /></div>
-              <p>560 kcal remaining</p>
+              <p>No nutrition target set</p>
               <button className="primary"><Plus size={16} /> Log food</button>
             </article>
             <article className="panel">
               <div className="panel-heading"><div><span className="section-kicker">MACRO TARGETS</span><h3>Today</h3></div></div>
-              <Macro label="Protein" value="132 / 175g" percent={75} />
-              <Macro label="Carbohydrates" value="218 / 320g" percent={68} />
-              <Macro label="Fat" value="64 / 90g" percent={71} />
+              <Macro label="Protein" value="0 / 0g" percent={0} />
+              <Macro label="Carbohydrates" value="0 / 0g" percent={0} />
+              <Macro label="Fat" value="0 / 0g" percent={0} />
             </article>
           </section>
         )}
@@ -311,8 +329,8 @@ Please assess my recent progress, identify likely bottlenecks, and propose only 
             </article>
             <article className="panel recovery-summary">
               <span className="section-kicker">RECOVERY STATUS</span>
-              <h2>{recovery.readiness >= 7 ? 'Ready to train' : 'Reduce intensity'}</h2>
-              <p>Based on sleep, soreness, stress and recent training load.</p>
+              <h2>{recovery.readiness === 0 ? 'Awaiting check-in' : recovery.readiness >= 7 ? 'Ready to train' : 'Reduce intensity'}</h2>
+              <p>{recovery.readiness === 0 ? 'Complete today’s check-in to calculate a recovery status.' : 'Based on sleep, soreness, stress and recent training load.'}</p>
               <div className="readiness-scale"><div style={{ width: `${recovery.readiness * 10}%` }} /></div>
             </article>
           </section>
